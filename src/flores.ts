@@ -1,87 +1,55 @@
+import type { Lirio } from "./jardim";
 import { Malha } from "./malha";
 import { VOLTA, criarOrientacao, misturar, suavizar } from "./matematica";
 import type { Vetor } from "./matematica";
-
-interface Lirio {
-  centro: Vetor;
-  eixo: Vetor;
-  giro: number;
-  tamanho: number;
-  inicio: number;
-  duracao: number;
-  abertura: number;
-}
-
-interface Momento {
-  segundos: number;
-  fase: number;
-  inclinacao: { x: number; y: number };
-}
 
 const CREME: Vetor = [1, 0.95, 0.82];
 const VERDE_CLARO: Vetor = [0.67, 0.72, 0.53];
 const LARANJA: Vetor = [0.91, 0.54, 0.1];
 
-const PASSOS = 48;
-const FAIXAS = 25;
+const DURACAO = 3;
+const PASSOS_ESTAME = 12;
+const LADOS_ESTAME = 5;
 
-const LIRIOS: Lirio[] = [
-  {
-    centro: [0.655, 0.315, 0.1],
-    eixo: [0.42, 1, 0.25],
-    giro: 0.5,
-    tamanho: 0.31,
-    inicio: 2,
-    duracao: 2.6,
-    abertura: 0,
-  },
-  {
-    centro: [0.53, 0.7, 0.2],
-    eixo: [0.12, 0.62, 0.85],
-    giro: 0.52,
-    tamanho: 0.395,
-    inicio: 2.3,
-    duracao: 3.2,
-    abertura: 1,
-  },
-  {
-    centro: [0.37, 0.385, 0.5],
-    eixo: [-0.42, 0.5, 0.85],
-    giro: 0.32,
-    tamanho: 0.375,
-    inicio: 1.6,
-    duracao: 3.2,
-    abertura: 1,
-  },
-];
-
-export function desenharLirios(petalas: Malha, solidos: Malha, momento: Momento) {
-  const { segundos, fase, inclinacao } = momento;
-
-  for (const lirio of LIRIOS) {
-    const progresso = (segundos - lirio.inicio) / lirio.duracao;
+export function desenharLirios(
+  petalas: Malha,
+  solidos: Malha,
+  lirios: Lirio[],
+  segundos: number,
+  fase: number,
+) {
+  for (const lirio of lirios) {
+    const progresso = (segundos - lirio.inicio) / DURACAO;
     if (progresso <= 0) continue;
 
+    const { centro, desvio, pulso } = lirio;
     const crescimento = suavizar(0, 0.55, progresso);
-    const respiracao = 1 + 0.025 * Math.sin(fase + lirio.giro);
-    const abrir = lirio.abertura * suavizar(0.3, 1, progresso) * respiracao;
+    const respiracao = 1 + 0.025 * Math.sin(fase + lirio.giro * 5);
+    const aberturaDoToque = Math.max(0.15, Math.min(1.25, 1 + 0.9 * pulso));
+    const abrir = suavizar(0.3, 1, progresso) * respiracao * aberturaDoToque;
     const escala = lirio.tamanho * (0.12 + 0.88 * crescimento);
     const eixo: Vetor = [
-      lirio.eixo[0] + 0.05 * Math.sin(fase) + 0.3 * inclinacao.x,
-      lirio.eixo[1] + 0.03 * Math.cos(fase) + 0.25 * inclinacao.y,
+      lirio.eixo[0] + 0.05 * Math.sin(fase + centro[0] * 6) + 5 * desvio[0],
+      lirio.eixo[1] + 0.03 * Math.cos(fase + centro[0] * 6) + 3 * desvio[1],
       lirio.eixo[2],
     ];
-    const posicionar = criarOrientacao(eixo, lirio.giro, escala, lirio.centro);
+    const posicao: Vetor = [centro[0] + desvio[0], centro[1] + desvio[1], centro[2]];
+    const giro = lirio.giro + 0.35 * pulso;
+    const posicionar = criarOrientacao(eixo, giro, escala, posicao);
 
+    const passos = lirio.pequeno ? 14 : 30;
+    const faixas = lirio.pequeno ? 7 : 13;
     for (let indice = 0; indice < 6; indice++) {
-      const vertices = criarPetala(lirio, indice, abrir, crescimento, posicionar);
-      petalas.adicionarGrade(vertices, PASSOS + 1, FAIXAS);
+      const vertices = criarPetala(
+        lirio, indice, abrir, crescimento, passos, faixas, posicionar,
+      );
+      petalas.adicionarGrade(vertices, passos + 1, faixas);
     }
 
-    if (lirio.abertura === 0) continue;
+    if (lirio.pequeno) continue;
     for (let indice = 0; indice < 7; indice++) {
       const vertices = criarEstame(indice, abrir, posicionar);
-      solidos.adicionarGrade(vertices, 25, 7);
+      solidos.adicionarGrade(vertices, PASSOS_ESTAME + 1, LADOS_ESTAME + 1);
     }
   }
 }
@@ -91,6 +59,8 @@ function criarPetala(
   indice: number,
   abrir: number,
   crescimento: number,
+  passos: number,
+  faixas: number,
   posicionar: (ponto: Vetor) => Vetor,
 ) {
   const interna = indice % 2 === 0;
@@ -98,25 +68,25 @@ function criarPetala(
   const largura = (interna ? 0.295 : 0.2) * (0.62 + 0.38 * abrir);
   const dobra = interna ? 0.1 : 0.3;
   const vertices: number[][] = [];
-  let raio = interna ? 0.02 : 0.032;
+  let raio = interna ? -0.02 : -0.01;
   let altura = 0;
 
-  for (let passo = 0; passo <= PASSOS; passo++) {
-    const s = passo / PASSOS;
+  for (let passo = 0; passo <= passos; passo++) {
+    const s = passo / passos;
 
     // Fechada, a pétala curva para dentro; aberta, dobra para trás na ponta.
     const fechada = 0.42 - 0.85 * s;
     const aberta = 0.42 + 1.5 * s ** 0.9 + dobra * s ** 3;
     const curva = fechada + (aberta - fechada) * abrir;
-    raio += Math.sin(curva) / PASSOS;
-    altura += Math.cos(curva) / PASSOS;
+    raio += Math.sin(curva) / passos;
+    altura += Math.cos(curva) / passos;
 
     const cheia = Math.max(0, Math.sin(Math.PI * s ** 0.95)) ** 0.85;
     const perfil = cheia + 0.12 * (1 - s);
     const meiaLargura = largura * perfil;
 
-    for (let faixa = 0; faixa < FAIXAS; faixa++) {
-      const v = (faixa / (FAIXAS - 1)) * 2 - 1;
+    for (let faixa = 0; faixa < faixas; faixa++) {
+      const v = (faixa / (faixas - 1)) * 2 - 1;
       const lateral = v * meiaLargura;
       const concavidade = (0.1 - 0.16 * s * abrir) * v ** 2 * perfil;
       const onda = 0.035 * abrir * Math.sin(9 * s + 2 * indice) * v ** 3;
@@ -128,9 +98,7 @@ function criarPetala(
         altura + (concavidade + onda) * Math.sin(curva),
       ]);
       const borda = meiaLargura * lirio.tamanho;
-      vertices.push([
-        ...ponto, s, v, borda, indice, crescimento, lirio.abertura,
-      ]);
+      vertices.push([...ponto, s, v, borda, indice, crescimento, lirio.tom]);
     }
   }
   return vertices;
@@ -146,15 +114,15 @@ function criarEstame(
   const comprimento = pistilo ? 0.68 : 0.56;
   const vertices: number[][] = [];
 
-  for (let passo = 0; passo <= 24; passo++) {
-    const t = passo / 24;
-    const antera = t > 0.84 && !pistilo;
+  for (let passo = 0; passo <= PASSOS_ESTAME; passo++) {
+    const t = passo / PASSOS_ESTAME;
+    const antera = t > 0.8 && !pistilo;
     const espessura = antera ? 0.022 : 0.009;
     const afastamento = pistilo ? 0.03 : (0.06 + 0.24 * abrir) * t ** 1.5;
     const cor = antera ? LARANJA : misturar(CREME, VERDE_CLARO, t);
 
-    for (let lado = 0; lado <= 6; lado++) {
-      const volta = (VOLTA * lado) / 6;
+    for (let lado = 0; lado <= LADOS_ESTAME; lado++) {
+      const volta = (VOLTA * lado) / LADOS_ESTAME;
       const ponto = posicionar([
         afastamento * Math.cos(angulo) + espessura * Math.cos(volta),
         afastamento * Math.sin(angulo) + espessura * Math.sin(volta),

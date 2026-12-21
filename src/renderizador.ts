@@ -4,6 +4,7 @@ import * as shaders from "./shaders";
 interface Alvo {
   textura: WebGLTexture;
   quadro: WebGLFramebuffer;
+  memoria: WebGLRenderbuffer | null;
   largura: number;
   altura: number;
 }
@@ -15,18 +16,16 @@ interface Cena {
   fase: number;
 }
 
-export const COLUNAS = 180;
-export const LINHAS = 168;
+type NomeAlvo = "cena" | "pedras" | "rascunho" | "brilhoCurto" | "brilhoLongo";
+
 const AMOSTRAS = 2;
 
 export class Renderizador {
   private gl: WebGL2RenderingContext;
   private programas;
-  private cena: Alvo;
-  private pedras: Alvo;
-  private rascunho: Alvo;
-  private brilhoCurto: Alvo;
-  private brilhoLongo: Alvo;
+  private alvos: Record<NomeAlvo, Alvo> | null = null;
+  private grade: number[] = [1, 1];
+  private cena: number[] = [1, 1];
   private vertices: WebGLBuffer;
   private indices: WebGLBuffer;
 
@@ -43,48 +42,65 @@ export class Renderizador {
       borrao: this.criarPrograma(shaders.VERTICE_TELA, shaders.FRAGMENTO_BORRAO),
       final: this.criarPrograma(shaders.VERTICE_TELA, shaders.FRAGMENTO_FINAL),
     };
-    this.cena = this.criarAlvo(COLUNAS * AMOSTRAS, LINHAS * AMOSTRAS, true);
-    this.pedras = this.criarAlvo(COLUNAS, LINHAS);
-    this.rascunho = this.criarAlvo(COLUNAS, LINHAS);
-    this.brilhoCurto = this.criarAlvo(COLUNAS, LINHAS);
-    this.brilhoLongo = this.criarAlvo(COLUNAS, LINHAS);
     this.vertices = gl.createBuffer();
     this.indices = gl.createBuffer();
   }
 
-  desenhar({ petalas, solidos, segundos, fase }: Cena) {
-    const { gl, programas } = this;
+  /** Refaz as imagens internas quando a tela muda de tamanho. */
+  ajustar(colunas: number, linhas: number, cena: number[]) {
+    const { gl } = this;
+    for (const alvo of Object.values(this.alvos ?? {})) {
+      gl.deleteTexture(alvo.textura);
+      gl.deleteFramebuffer(alvo.quadro);
+      gl.deleteRenderbuffer(alvo.memoria);
+    }
+    this.grade = [colunas, linhas];
+    this.cena = cena;
+    this.alvos = {
+      cena: this.criarAlvo(colunas * AMOSTRAS, linhas * AMOSTRAS, true),
+      pedras: this.criarAlvo(colunas, linhas),
+      rascunho: this.criarAlvo(colunas, linhas),
+      brilhoCurto: this.criarAlvo(colunas, linhas),
+      brilhoLongo: this.criarAlvo(colunas, linhas),
+    };
+  }
 
-    this.preencher(programas.fumaca, this.cena, { segundos, fase });
+  desenhar({ petalas, solidos, segundos, fase }: Cena) {
+    const { gl, programas, alvos, cena, grade } = this;
+    if (!alvos) return;
+
+    this.preencher(programas.fumaca, alvos.cena, { segundos, fase, cena });
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
+    gl.useProgram(programas.solido);
+    this.definirValores(programas.solido, { cena });
     this.desenharMalha(programas.solido, solidos, [3, 3]);
     gl.useProgram(programas.petala);
-    this.definirValores(programas.petala, { fase });
+    this.definirValores(programas.petala, { fase, cena });
     this.desenharMalha(programas.petala, petalas, [3, 3, 3]);
     gl.disable(gl.DEPTH_TEST);
 
-    this.preencher(programas.pedras, this.pedras, { fase }, { imagem: this.cena });
-    this.borrar(this.brilhoCurto, 1.6);
-    this.borrar(this.brilhoLongo, 6);
+    this.preencher(programas.pedras, alvos.pedras, { fase }, { imagem: alvos.cena });
+    this.borrar(alvos, alvos.brilhoCurto, 1.6);
+    this.borrar(alvos, alvos.brilhoLongo, 6);
     this.preencher(
       programas.final,
       null,
-      { segundos, fase, grade: [COLUNAS, LINHAS] },
+      { segundos, fase, grade, cena },
       {
-        pedras: this.pedras,
-        brilhoCurto: this.brilhoCurto,
-        brilhoLongo: this.brilhoLongo,
+        pedras: alvos.pedras,
+        brilhoCurto: alvos.brilhoCurto,
+        brilhoLongo: alvos.brilhoLongo,
       },
     );
   }
 
-  private borrar(destino: Alvo, raio: number) {
+  private borrar(alvos: Record<NomeAlvo, Alvo>, destino: Alvo, raio: number) {
     const { borrao } = this.programas;
-    const horizontal = { raio, direcao: [1 / COLUNAS, 0] };
-    const vertical = { raio, direcao: [0, 1 / LINHAS] };
-    this.preencher(borrao, this.rascunho, horizontal, { imagem: this.pedras });
-    this.preencher(borrao, destino, vertical, { imagem: this.rascunho });
+    const horizontal = { raio, direcao: [1 / this.grade[0], 0] };
+    const vertical = { raio, direcao: [0, 1 / this.grade[1]] };
+    this.preencher(borrao, alvos.rascunho, horizontal, { imagem: alvos.pedras });
+    this.preencher(borrao, destino, vertical, { imagem: alvos.rascunho });
   }
 
   private preencher(
@@ -179,14 +195,14 @@ export class Renderizador {
     gl.framebufferTexture2D(
       gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, textura, 0,
     );
-    if (profundidade) {
-      const memoria = gl.createRenderbuffer();
+    const memoria = profundidade ? gl.createRenderbuffer() : null;
+    if (memoria) {
       gl.bindRenderbuffer(gl.RENDERBUFFER, memoria);
       gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, largura, altura);
       gl.framebufferRenderbuffer(
         gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, memoria,
       );
     }
-    return { textura, quadro, largura, altura };
+    return { textura, quadro, memoria, largura, altura };
   }
 }

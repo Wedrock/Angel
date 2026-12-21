@@ -1,126 +1,21 @@
 * {
-  box-sizing: border-box;
   margin: 0;
 }
 
+html,
 body {
-  background: #060305;
-  color: #f0e8ec;
-  font-family: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
-}
-
-main {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  height: 100vh;
-  height: 100dvh;
+  height: 100%;
   overflow: hidden;
+  background: #060305;
 }
 
 canvas {
-  flex: none;
-  touch-action: pan-y;
-}
-
-.painel {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  width: 100%;
-  max-width: 720px;
-  min-height: 0;
-  padding: 12px 20px 20px;
-}
-
-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-bottom: 8px;
-}
-
-h1 {
-  font-size: 16px;
-  font-weight: 400;
-}
-
-button {
-  min-height: 36px;
-  padding: 0 14px;
-  border: 1px solid #7d3a55;
-  border-radius: 6px;
-  background: transparent;
-  color: #f7b3cb;
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-button:hover {
-  background: #2a101b;
-}
-
-button:focus-visible {
-  outline: 2px solid #f7b3cb;
-  outline-offset: 2px;
-}
-
-#codigo {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  justify-content: flex-end;
-  min-height: 0;
-  overflow: hidden;
-  font-size: clamp(9px, 2.3vw, 13px);
-  line-height: 1.55;
-  mask-image: linear-gradient(transparent, black 56px);
-}
-
-.linha {
-  display: grid;
-  flex: none;
-  grid-template-columns: 4ch 1fr;
-  gap: 1ch;
-  min-height: 1.55em;
-}
-
-.linha code {
-  font: inherit;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.numero {
-  color: #6d5863;
-  text-align: right;
-}
-
-.palavra { color: #f472a0; }
-.valor { color: #f0be78; }
-.texto { color: #aad296; }
-.funcao { color: #82c8eb; }
-.comentario { color: #8f7d87; }
-
-.cursor::after {
-  content: "";
-  display: inline-block;
-  width: 1ch;
-  height: 1.2em;
-  background: #fff5fa;
-  vertical-align: text-bottom;
-}
-
-@media (min-width: 900px) and (orientation: landscape) {
-  main {
-    flex-direction: row;
-    justify-content: center;
-    gap: 24px;
-  }
-
-  .painel {
-    height: 100%;
-    padding: 32px 24px;
-  }
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }

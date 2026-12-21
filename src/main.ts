@@ -1,82 +1,97 @@
 import "./estilo.css";
 import { desenharLirios } from "./flores";
+import { criarJardim } from "./jardim";
+import type { Jardim, Ponto } from "./jardim";
 import { Malha } from "./malha";
 import { VOLTA } from "./matematica";
-import { mostrarCodigo } from "./painelCodigo";
 import { desenharPlantas } from "./plantas";
-import { COLUNAS, LINHAS, Renderizador } from "./renderizador";
+import { Renderizador } from "./renderizador";
+import { Toque } from "./toque";
 
 const SEGUNDOS_POR_CICLO = 10;
-const SEGUNDOS_FLOR_ABERTA = 7;
+const SEGUNDOS_JARDIM_PRONTO = 12;
+const ALTURA_DEITADA = 1.15;
+const PEDRAS_POR_UNIDADE = 180;
 
-const canvas = document.querySelector<HTMLCanvasElement>("#arte")!;
-const painel = document.querySelector<HTMLElement>("#codigo")!;
-const botao = document.querySelector<HTMLButtonElement>("#replantar")!;
+const canvas = document.querySelector<HTMLCanvasElement>("#jardim")!;
 const renderizador = new Renderizador(canvas);
+const toque = new Toque();
+const dedos = new Map<number, Ponto>();
 const movimentoReduzido = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-const mouse = { x: 0, y: 0 };
-const inclinacao = { x: 0, y: 0 };
-let inicio = performance.now();
+let jardim: Jardim;
+let pixelsPorUnidade = 1;
+let inicio: number | null = null;
+let anterior = 0;
 
-function ajustarTamanho() {
-  const deitada = innerWidth >= 900 && innerWidth > innerHeight;
-  const largura = deitada ? innerWidth * 0.6 : innerWidth;
-  const altura = deitada ? innerHeight : innerHeight * 0.62;
+function handleRedimensionar() {
+  // Em pé, a largura da tela vale 1; deitada, a altura vale ALTURA_DEITADA.
+  const unidade = innerHeight > innerWidth ? innerWidth : innerHeight / ALTURA_DEITADA;
+  const pedra = Math.max(2, Math.round((unidade * devicePixelRatio) / PEDRAS_POR_UNIDADE));
+  const colunas = Math.ceil((innerWidth * devicePixelRatio) / pedra);
+  const linhas = Math.ceil((innerHeight * devicePixelRatio) / pedra);
 
-  // Pedrinhas com tamanho inteiro em pixels evitam falhas na grade.
-  const proporcao = 7 / 6;
-  const pedra = Math.min(
-    (largura * devicePixelRatio) / COLUNAS,
-    (altura * devicePixelRatio) / (LINHAS * proporcao),
-  );
-  const larguraPedra = Math.max(2, Math.floor(pedra));
-  const alturaPedra = Math.max(2, Math.floor(larguraPedra * proporcao));
-  canvas.width = COLUNAS * larguraPedra;
-  canvas.height = LINHAS * alturaPedra;
+  canvas.width = colunas * pedra;
+  canvas.height = linhas * pedra;
   canvas.style.width = `${canvas.width / devicePixelRatio}px`;
   canvas.style.height = `${canvas.height / devicePixelRatio}px`;
+  pixelsPorUnidade = unidade;
+  jardim = criarJardim(innerWidth / unidade, innerHeight / unidade);
+  renderizador.ajustar(colunas, linhas, [
+    canvas.width / devicePixelRatio / unidade,
+    canvas.height / devicePixelRatio / unidade,
+  ]);
 }
 
-function desenharQuadro(segundos: number) {
+function lerPonto(evento: PointerEvent): Ponto {
+  return [
+    evento.clientX / pixelsPorUnidade,
+    (innerHeight - evento.clientY) / pixelsPorUnidade,
+  ];
+}
+
+function handleTocar(evento: PointerEvent) {
+  const ponto = lerPonto(evento);
+  dedos.set(evento.pointerId, ponto);
+  toque.tocar(jardim, ponto);
+}
+
+function handleArrastar(evento: PointerEvent) {
+  const ponto = lerPonto(evento);
+  const ultimo = dedos.get(evento.pointerId) ?? ponto;
+  const movimento: Ponto = [ponto[0] - ultimo[0], ponto[1] - ultimo[1]];
+  dedos.set(evento.pointerId, ponto);
+  toque.arrastar(jardim, ponto, movimento);
+  if (evento.buttons > 0) toque.soltarBrilhos(ponto, 1, 0.12);
+}
+
+function handleSoltar(evento: PointerEvent) {
+  dedos.delete(evento.pointerId);
+}
+
+function animar(agora: number) {
+  inicio ??= agora;
+  const tempo = Math.min(0.033, Math.max(0, agora - anterior) / 1000);
+  anterior = agora;
+
+  const segundos = movimentoReduzido ? SEGUNDOS_JARDIM_PRONTO : (agora - inicio) / 1000;
   const fase = (VOLTA * segundos) / SEGUNDOS_POR_CICLO;
   const petalas = new Malha();
   const solidos = new Malha();
 
-  inclinacao.x += (mouse.x - inclinacao.x) * 0.06;
-  inclinacao.y += (mouse.y - inclinacao.y) * 0.06;
-  desenharPlantas(solidos, segundos, fase);
-  desenharLirios(petalas, solidos, { segundos, fase, inclinacao });
+  toque.atualizar(jardim, tempo);
+  desenharPlantas(solidos, jardim, segundos, fase, toque.brisa);
+  desenharLirios(petalas, solidos, jardim.lirios, segundos, fase);
+  toque.desenhar(solidos);
   renderizador.desenhar({ petalas, solidos, segundos, fase });
-  mostrarCodigo(painel, segundos);
-}
-
-function animar(agora: number) {
-  desenharQuadro(Math.max(0, agora - inicio) / 1000);
   requestAnimationFrame(animar);
-}
-
-function handleRedimensionar() {
-  ajustarTamanho();
-  if (movimentoReduzido) desenharQuadro(SEGUNDOS_FLOR_ABERTA);
-}
-
-function handleMoverMouse(evento: PointerEvent) {
-  mouse.x = (evento.clientX / innerWidth) * 2 - 1;
-  mouse.y = 1 - (evento.clientY / innerHeight) * 2;
-}
-
-function handleReplantar() {
-  inicio = performance.now();
 }
 
 addEventListener("resize", handleRedimensionar);
+canvas.addEventListener("pointerdown", handleTocar);
+canvas.addEventListener("pointermove", handleArrastar);
+canvas.addEventListener("pointerup", handleSoltar);
+canvas.addEventListener("pointercancel", handleSoltar);
+canvas.addEventListener("pointerleave", handleSoltar);
 handleRedimensionar();
-
-if (movimentoReduzido) {
-  botao.hidden = true;
-} else {
-  addEventListener("pointermove", handleMoverMouse);
-  botao.addEventListener("click", handleReplantar);
-  requestAnimationFrame(animar);
-}
+requestAnimationFrame(animar);

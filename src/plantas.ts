@@ -1,8 +1,8 @@
+import type { Jardim, Lirio, Ponto } from "./jardim";
 import { Malha } from "./malha";
 import { misturar, multiplicar, suavizar } from "./matematica";
 import type { Vetor } from "./matematica";
 
-type Ponto = [number, number];
 type Tipo = "caule" | "folha" | "capim";
 
 interface Ramo {
@@ -17,63 +17,83 @@ interface Ramo {
 const VERDE: Vetor = [0.31, 0.54, 0.32];
 const VERDE_BASE: Vetor = [0.78, 0.81, 0.54];
 const PALHA: Vetor = [0.56, 0.52, 0.35];
-const BASE: Ponto = [0.565, -0.03];
-const PASSOS = 40;
 
-const RAMOS: Ramo[] = [
-  criarRamo(BASE, [0.555, 0.35], [0.53, 0.71], 0.013, 0.3, "caule"),
-  criarRamo(BASE, [0.49, 0.2], [0.37, 0.38], 0.011, 0.5, "caule"),
-  criarRamo(BASE, [0.6, 0.16], [0.655, 0.32], 0.011, 0.7, "caule"),
-  criarRamo([0.545, 0.44], [0.64, 0.54], [0.82, 0.62], 0.026, 1.6, "folha"),
-  criarRamo([0.57, 0.02], [0.47, 0.17], [0.31, 0.27], 0.024, 0.9, "folha"),
-  criarRamo([0.57, 0.03], [0.68, 0.16], [0.83, 0.34], 0.022, 1.1, "folha"),
-  criarRamo([0.57, 0.02], [0.66, 0.12], [0.8, 0.19], 0.02, 1.3, "folha"),
-  criarRamo([0.56, 0.02], [0.44, 0.1], [0.33, 0.12], 0.016, 1.2, "folha"),
-  ...Array.from({ length: 60 }, criarCapim),
-];
+export function desenharPlantas(
+  malha: Malha,
+  jardim: Jardim,
+  segundos: number,
+  fase: number,
+  brisa: number,
+) {
+  const capim = jardim.capim.map(({ base, ponta, nascimento }): Ramo => ({
+    inicio: base,
+    controle: [base[0], ponta[1] * 0.65],
+    fim: [ponta[0] + brisa * ponta[1] * 0.5, ponta[1]],
+    largura: 0.0017,
+    nascimento,
+    tipo: "capim",
+  }));
+  const ramos = [...capim, ...jardim.lirios.flatMap(criarRamosDoLirio)];
 
-function criarRamo(
-  inicio: Ponto,
-  controle: Ponto,
-  fim: Ponto,
-  largura: number,
-  nascimento: number,
-  tipo: Tipo,
-): Ramo {
-  return { inicio, controle, fim, largura, nascimento, tipo };
-}
-
-function criarCapim() {
-  const x = Math.random() * 0.63 - 0.3;
-  const altura = (0.2 + Math.random() * 0.36) * (1 - 0.8 * Math.abs(x));
-  const controle: Ponto = [BASE[0] + x * 0.35, altura * 0.65];
-  const fim: Ponto = [BASE[0] + x, altura];
-  return criarRamo(BASE, controle, fim, 0.0017, 0.4 + Math.random() * 1.2, "capim");
-}
-
-export function desenharPlantas(malha: Malha, segundos: number, fase: number) {
-  for (const ramo of RAMOS) {
+  for (const ramo of ramos) {
     const crescimento = suavizar(0, 1.6, segundos - ramo.nascimento);
     if (crescimento > 0) desenharRamo(malha, ramo, crescimento, fase);
   }
 }
 
+function criarRamosDoLirio(lirio: Lirio): Ramo[] {
+  const { base, centro, desvio, inicio, pequeno } = lirio;
+  const topo: Ponto = [centro[0] + desvio[0], centro[1] + desvio[1]];
+  const controle: Ponto = [
+    base[0] + desvio[0] * 0.3,
+    base[1] + (centro[1] - base[1]) * 0.6,
+  ];
+  const caule: Ramo = {
+    inicio: base,
+    controle,
+    fim: topo,
+    largura: pequeno ? 0.005 : 0.012,
+    nascimento: inicio - 1.3,
+    tipo: "caule",
+  };
+  if (pequeno) return [caule];
+
+  const alturas = [0.02, 0.05, centro[1] * 0.42, centro[1] * 0.6];
+  const folhas = alturas.map((altura, indice): Ramo => {
+    const lado = indice % 2 === 0 ? 1 : -1;
+    const comprimento = indice < 2 ? 0.25 : 0.2;
+    const subida = indice < 2 ? 0.22 : 0.13;
+    const t = altura / centro[1];
+    const x = base[0] + (topo[0] - base[0]) * t ** 2;
+    return {
+      inicio: [x, altura],
+      controle: [x + lado * comprimento * 0.45, altura + subida * 0.75],
+      fim: [x + lado * comprimento + desvio[0] * t, altura + subida],
+      largura: 0.022,
+      nascimento: inicio - 0.8 + 0.2 * indice,
+      tipo: "folha",
+    };
+  });
+  return [caule, ...folhas];
+}
+
 function desenharRamo(malha: Malha, ramo: Ramo, crescimento: number, fase: number) {
   const { inicio, controle, fim, tipo } = ramo;
   const capim = tipo === "capim";
-  const faixas = capim ? 2 : 7;
+  const faixas = capim ? 2 : 5;
+  const passos = capim ? 12 : 24;
   const vertices: number[][] = [];
 
-  for (let passo = 0; passo <= PASSOS; passo++) {
-    const t = (passo / PASSOS) * crescimento;
+  for (let passo = 0; passo <= passos; passo++) {
+    const t = (passo / passos) * crescimento;
     const curva = (eixo: 0 | 1) =>
       (1 - t) ** 2 * inicio[eixo] + 2 * t * (1 - t) * controle[eixo] + t ** 2 * fim[eixo];
     const direcao = (eixo: 0 | 1) =>
       (1 - t) * (controle[eixo] - inicio[eixo]) + t * (fim[eixo] - controle[eixo]);
 
     const comprimento = Math.hypot(direcao(0), direcao(1));
-    const balanco = (capim ? 0.02 : 0.004) * Math.sin(fase + fim[0] * 9) * t ** 2;
-    const ondulacao = capim ? 0.012 * Math.sin(14 * t + 40 * fim[0]) * t : 0;
+    const balanco = (capim ? 0.02 : 0.004) * Math.sin(fase + inicio[0] * 9) * t ** 2;
+    const ondulacao = capim ? 0.01 * Math.sin(10 * t + 40 * inicio[0]) * t : 0;
     const perfil = tipo === "folha"
       ? Math.max(0, Math.sin(Math.PI * (t * 0.93 + 0.07))) ** 0.8
       : 1.15 - 0.3 * t;
@@ -92,5 +112,5 @@ function desenharRamo(malha: Malha, ramo: Ramo, crescimento: number, fase: numbe
       vertices.push([x, y, z, cor[0] + ponta, cor[1] + ponta, cor[2] + ponta]);
     }
   }
-  malha.adicionarGrade(vertices, PASSOS + 1, faixas);
+  malha.adicionarGrade(vertices, passos + 1, faixas);
 }

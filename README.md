@@ -12,16 +12,24 @@ npm install
 npm run dev
 ```
 
-`npm run build` gera um único arquivo, `dist/index.html`, que abre com dois cliques.
+## Como publicar
+
+O site fica em https://wedrock.github.io/Angel/. O GitHub Pages publica o `index.html` da raiz, que é gerado pelo build: não edite esse arquivo à mão. Depois de mudar algo na pasta `jardim`, rode:
+
+```bash
+npm run build
+```
+
+Então faça commit e push, incluindo o `index.html` atualizado.
 
 ## Arquivos
 
-- `src/jardim.ts`: onde fica cada flor e cada fio de capim
-- `src/flores.ts`: forma e abertura dos lírios
-- `src/plantas.ts`: caules, folhas e capim
-- `src/toque.ts`: reação ao toque e brilhos
-- `src/shaders.ts`: cores das pétalas, fumaça, pedrinhas e estrelas
-- `src/renderizador.ts`: conversa com a placa de vídeo
-- `src/main.ts`: tamanho da tela, toque e animação
+- `jardim/src/jardim.ts`: onde fica cada flor e cada fio de capim
+- `jardim/src/flores.ts`: forma e abertura dos lírios
+- `jardim/src/plantas.ts`: caules, folhas e capim
+- `jardim/src/toque.ts`: reação ao toque e brilhos
+- `jardim/src/shaders.ts`: cores das pétalas, fumaça, pedrinhas e estrelas
+- `jardim/src/renderizador.ts`: conversa com a placa de vídeo
+- `jardim/src/main.ts`: tamanho da tela, toque e animação
 
-Para mudar as cores das flores, edite `CLARAS`, `ESCURAS` e `REFLEXOS` no `src/shaders.ts`.
+Para mudar as cores das flores, edite `CLARAS`, `ESCURAS` e `REFLEXOS` no `jardim/src/shaders.ts`.
